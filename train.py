@@ -1,19 +1,26 @@
 import numpy as np
 import torch
+from tqdm import tqdm
 from torch import nn
 from torch.utils.data import TensorDataset, DataLoader
-from sklearn.model_selection import train_test_split
-import load_data
+from sklearn.metrics import f1_score, classification_report
+from load_data import load_data
 
-def get_dataloaders(BATCH_SIZE=32, N_WORKERS=12):
+CLASSES = ["Non-fall", "Pre-fall", "Fall"]
+
+def get_dataloaders(BATCH_SIZE=32, N_WORKERS=0):
+    # N_WORKERS=0: data is already in memory, and >0 on macOS needs extra setup
     x_train, x_val, x_test, y_train, y_val, y_test = load_data()
+    
+    y_train = y_train.argmax(axis=1)
+    y_val   = y_val.argmax(axis=1)
+    y_test  = y_test.argmax(axis=1)
 
-    # to tensor form
     x_train_t = torch.tensor(x_train).permute(0, 2, 1)
     x_val_t = torch.tensor(x_val).permute(0, 2, 1)
     x_test_t = torch.tensor(x_test).permute(0, 2, 1)
 
-    y_train_t = torch.tensor(y_train, dtype=torch.long)  # class numbers 0/1/2
+    y_train_t = torch.tensor(y_train, dtype=torch.long) 
     y_val_t   = torch.tensor(y_val, dtype=torch.long)
     y_test_t  = torch.tensor(y_test, dtype=torch.long)
 
@@ -46,9 +53,10 @@ def train_step(model: nn.Module,
     
     model.to(device)
     model.train()
-    train_loss, train_acc = 0, 0
+    train_loss = 0
+    all_preds, all_labels = [], []
     
-    for X, y in DataLoader:
+    for X, y in dataloader:
         X, y = X.to(device), y.to(device)
         
         y_logit = model(X)
@@ -61,12 +69,15 @@ def train_step(model: nn.Module,
         optimizer.step()
         
         y_label = y_logit.argmax(dim=1)
-        train_acc += (y_label == y).sum().item() / len(y_label)
+        all_preds.append(y_label.detach().cpu())
+        all_labels.append(y.cpu())
         
     train_loss = train_loss / len(dataloader)
-    train_acc = train_acc / len(dataloader)
+    all_preds  = torch.cat(all_preds).numpy()
+    all_labels = torch.cat(all_labels).numpy()
+    train_f1 = f1_score(all_labels, all_preds, average="macro", zero_division=0)
 
-    return train_loss, train_acc
+    return train_loss, train_f1
 
 def val_test_step(model: nn.Module,
                 dataloader: torch.utils.data.DataLoader,
@@ -75,7 +86,8 @@ def val_test_step(model: nn.Module,
     
     model.to(device)
     model.eval()
-    loss, acc = 0, 0
+    total_loss = 0
+    all_preds, all_labels = [], []
     
     with torch.inference_mode():
         for X, y in dataloader:
@@ -83,26 +95,102 @@ def val_test_step(model: nn.Module,
             
             y_logit = model(X)
             
-            loss = loss_fn(y_logit, y)
-            loss += loss.item()
+            loss = loss_fn(y_logit, y)    
+            total_loss += loss.item()  
             
             y_label = y_logit.argmax(dim=1)
-            acc += (y_label == y).sum().item() / len(y_label)
+            all_preds.append(y_label.cpu())
+            all_labels.append(y.cpu())
             
-        loss = loss / len(dataloader)
-        acc = acc / len(dataloader)
+    total_loss = total_loss / len(dataloader)
+    all_preds  = torch.cat(all_preds).numpy()
+    all_labels = torch.cat(all_labels).numpy()
+    f1 = f1_score(all_labels, all_preds, average="macro", zero_division=0)
         
-    return loss, acc
+    return total_loss, f1, all_preds, all_labels
 
 def train(model: nn.Module,
         train_dataloader: torch.utils.data.DataLoader,
+        val_dataloader: torch.utils.data.DataLoader,
         test_dataloader: torch.utils.data.DataLoader,
         loss_fn: nn.Module,
         optimizer: torch.optim.Optimizer,
         epochs: int,
-        device: torch.device = device):
+        device: torch.device):
     
     model.to(device)
+    
+    result = {"train_loss": [],
+                "train_f1": [],
+                "val_loss": [],
+                "val_f1": [],
+                "test_loss": [],
+                "test_f1": []}
+    
+    best_val_loss = float("inf")
+    stop = 10
+    stop_count = 0
+    
+    for epoch in tqdm(range(epochs)):
+        
+        train_loss, train_f1 = train_step(model= model,
+                                dataloader= train_dataloader,
+                                loss_fn= loss_fn,
+                                optimizer= optimizer,
+                                device= device)
+        
+        val_loss, val_f1, _, _ = val_test_step(model= model,
+                                            dataloader= val_dataloader,
+                                            loss_fn= loss_fn,
+                                            device= device)
+        
+        result["train_loss"].append(train_loss)
+        result["train_f1"].append(train_f1)
+        result["val_loss"].append(val_loss)
+        result["val_f1"].append(val_f1)
+
+        print(f"Epoch: {epoch}: train_loss: {train_loss:.4f}, train_f1: {train_f1:.4f}, val_loss: {val_loss:.4f}, val_f1: {val_f1:.4f}")
+        
+        if val_loss < best_val_loss:
+            stop_count = 0
+            best_val_loss = val_loss
+            torch.save(model.state_dict(), "best_1128.pth")
+            
+            print("-----------")
+            print(f"best_val_loss updated at Epoch: {epoch}")
+            print("-----------")
+            
+        else:
+            stop_count += 1
+            if stop_count >= stop:
+                print("-----------")
+                print(f"No improvement, best_val_loss: {best_val_loss}")
+                print("-----------")
+                break
+    
+    model.load_state_dict(torch.load("best_1128.pth", map_location=device))
+    
+    test_loss, test_f1, test_preds, test_labels = val_test_step(model= model,
+                                        dataloader= test_dataloader,
+                                        loss_fn= loss_fn,
+                                        device= device)
+    
+    result["test_loss"].append(test_loss)
+    result["test_f1"].append(test_f1)
+    
+    print(f"test_loss: {test_loss:.4f}, test_macro_f1: {test_f1:.4f}")
+    print(classification_report(test_labels, test_preds, target_names=CLASSES, digits=4, zero_division=0))
+
+    return result
+
+
+            
+            
+            
+
+            
+        
+    
     
             
         
