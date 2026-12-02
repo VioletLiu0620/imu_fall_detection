@@ -1,0 +1,25 @@
+recording           true  pred  max P(fall)  result
+adl_jump_1          ADL   FALL         1.00  wrong
+adl_jump_2          ADL   FALL         0.99  wrong
+adl_lie_down_1      ADL   ADL          0.25  correct
+adl_lie_down_2      ADL   ADL          0.23  correct
+adl_pick_up_1       ADL   FALL         0.82  wrong
+adl_pick_up_2       ADL   FALL         0.51  wrong
+adl_sit_hard_1      ADL   ADL          0.77  correct
+adl_sit_hard_2      ADL   FALL         0.89  wrong
+adl_walking_1       ADL   ADL          0.23  correct
+adl_walking_2       ADL   ADL          0.26  correct
+fall_backward_1     FALL  ADL          0.74  wrong
+fall_backward_2     FALL  FALL         0.99  correct
+fall_backward_3     FALL  ADL          0.28  wrong
+fall_bed_1          FALL  FALL         1.00  correct
+fall_bed_2          FALL  FALL         0.99  correct
+fall_forward_1      FALL  FALL         0.96  correct
+fall_forward_2      FALL  FALL         0.98  correct
+fall_forward_3      FALL  FALL         0.96  correct
+fall_side_1         FALL  FALL         0.95  correct
+fall_side_2         FALL  FALL         1.00  correct
+
+Falls detected:  8/10
+False alarms:    5/10
+Overall correct: 13/20

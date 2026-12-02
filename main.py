@@ -18,9 +18,12 @@ w = np.loadtxt("data/sisfall/Three Classes/weights_3.txt")[::-1].copy()
 w = w ** 0.5                                  # soften: [1.0, 10.4, 5.8]
 
 # set up the model
-model = FallDetection1D(input_shape=6,
+model = FallDetection1D(input_shape=1,
                         output_shape=3,
                         hidden_units=32).to(device)
+
+# dry run for lazy linear
+model(torch.zeros(1, 1, 256, device=device))
 
 loss_fn = nn.CrossEntropyLoss(weight=torch.tensor(w, dtype=torch.float32).to(device))
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001) # default lr

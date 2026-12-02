@@ -16,10 +16,17 @@ def get_dataloaders(BATCH_SIZE=32, N_WORKERS=0):
     y_val   = y_val.argmax(axis=1)
     y_test  = y_test.argmax(axis=1)
 
-    x_train_t = torch.tensor(x_train).permute(0, 2, 1)
-    x_val_t = torch.tensor(x_val).permute(0, 2, 1)
-    x_test_t = torch.tensor(x_test).permute(0, 2, 1)
-
+    # no info on gly, so accel magnitude only: (N, 256, 6) → (N, 256, 1)
+    x_train = np.linalg.norm(x_train[:, :, :3], axis=2, keepdims=True)
+    x_val   = np.linalg.norm(x_val[:, :, :3],   axis=2, keepdims=True)
+    x_test  = np.linalg.norm(x_test[:, :, :3],  axis=2, keepdims=True)
+    
+    print(f"Median of x_train: {np.median(x_train)}\n")
+    
+    x_train_t = torch.tensor(x_train).permute(0, 2, 1)   # → (N, 1, 256)
+    x_val_t   = torch.tensor(x_val).permute(0, 2, 1)
+    x_test_t  = torch.tensor(x_test).permute(0, 2, 1)
+    
     y_train_t = torch.tensor(y_train, dtype=torch.long) 
     y_val_t   = torch.tensor(y_val, dtype=torch.long)
     y_test_t  = torch.tensor(y_test, dtype=torch.long)
@@ -155,7 +162,7 @@ def train(model: nn.Module,
         if val_loss < best_val_loss:
             stop_count = 0
             best_val_loss = val_loss
-            torch.save(model.state_dict(), "best_1128.pth")
+            torch.save(model.state_dict(), "best_mag.pth")
             
             print("-----------")
             print(f"best_val_loss updated at Epoch: {epoch}")
@@ -169,7 +176,7 @@ def train(model: nn.Module,
                 print("-----------")
                 break
     
-    model.load_state_dict(torch.load("best_1128.pth", map_location=device))
+    model.load_state_dict(torch.load("best_mag.pth", map_location=device))
     
     test_loss, test_f1, test_preds, test_labels = val_test_step(model= model,
                                         dataloader= test_dataloader,

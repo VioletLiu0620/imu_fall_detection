@@ -1,6 +1,5 @@
 import torch
 from torch import nn
-from train import train
 
 # only need 1D here, 6 channels 1 time
 class FallDetection1D(nn.Module):
@@ -10,6 +9,7 @@ class FallDetection1D(nn.Module):
                 hidden_units: int):
         super().__init__()
         self.conv_layers = nn.Sequential(
+            nn.BatchNorm1d(input_shape),  
             nn.Conv1d(in_channels= input_shape,
                     out_channels= hidden_units,
                     kernel_size= 3,
