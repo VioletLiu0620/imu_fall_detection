@@ -148,7 +148,8 @@ def train(model: nn.Module,
         result["train_f1"].append(train_f1)
         result["val_loss"].append(val_loss)
         result["val_f1"].append(val_f1)
-
+        
+        print("\n")      
         print(f"Epoch: {epoch}: train_loss: {train_loss:.4f}, train_f1: {train_f1:.4f}, val_loss: {val_loss:.4f}, val_f1: {val_f1:.4f}")
         
         if val_loss < best_val_loss:
